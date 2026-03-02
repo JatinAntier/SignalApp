@@ -1,0 +1,48 @@
+# Node.js
+node_modules/
+npm-debug.log
+yarn-error.log
+package-lock.json
+yarn.lock
+
+# Android
+.gradle
+gradle-app.setting
+build/
+local.properties
+*.apk
+*.aar
+*.keystore
+!debug.keystore
+
+# iOS
+*.xcworkspace
+*.xcodeproj
+xcuserdata/
+DerivedData/
+Pods/
+Podfile.lock
+*.ipa
+*.mode1v3
+*.mode2v3
+*.perspectivev3
+*.pbxuser
+
+# IDEs/Editors
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Environment
+.env
+.env.local
+.env.development
+.env.production
+
+# TypeScript
+*.tsbuildinfo
+
+# Coverage
+coverage/
