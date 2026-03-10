@@ -27,13 +27,14 @@ import { SIZING } from '../constants/ui';
  */
 export const ChatScreen = ({ route, navigation }) => {
   const { title, conversationId } = route.params;
-  const { messages, sendMessage, loadConversationHistory } = useChat(conversationId);
+  const { messages, sendMessage, loadConversationHistory, setActiveConversation } = useChat(conversationId);
   const { colors } = useTheme();
   const ownUuid = useSelector(getUuid);
-
+  console.log("messages>>>>>>>>>>>>>", messages);
   useEffect(() => {
+    setActiveConversation(conversationId);
     loadConversationHistory(conversationId);
-  }, [conversationId, loadConversationHistory]);
+  }, [conversationId, loadConversationHistory, setActiveConversation]);
 
   const handleSend = (text) => {
     sendMessage(text, conversationId);

@@ -58,11 +58,17 @@ export const HomeScreen = ({ navigation }) => {
           </View>
         }
       />
-      <TouchableOpacity
+      {/* <TouchableOpacity
         style={[styles.fab, { backgroundColor: THEME.PRIMARY }]}
         onPress={() => navigation.navigate('GroupCreate')}
       >
         <Icon name="pencil" size={24} color="#FFFFFF" />
+      </TouchableOpacity> */}
+      <TouchableOpacity
+        style={[styles.fab, { backgroundColor: THEME.PRIMARY }]}
+        onPress={() => navigation.navigate('NewChat')}
+      >
+        <Icon name="message-plus" size={24} color="#FFFFFF" />
       </TouchableOpacity>
     </View>
   );

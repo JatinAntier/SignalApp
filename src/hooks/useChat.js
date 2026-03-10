@@ -36,6 +36,7 @@ export const useChat = (conversationId = null) => {
   const error = useSelector(getChatError);
 
   const sendMessage = useCallback((body, toUserId, attachments = []) => {
+    console.log('[useChat] Sending message:', { body, toUserId, attachments });
     dispatch(sendMessageAction({ toUserId, body, attachments }));
   }, [dispatch]);
 

@@ -7,6 +7,7 @@
 
 import { all, call, put, takeLatest } from 'redux-saga/effects';
 
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import AccountApi from '../api/AccountApi';
 import ApiClient from '../api/ApiClient';
 import Database from '../db/Database';
@@ -22,6 +23,7 @@ function* watchUnregister() {
   yield put(setLoading(true));
   try {
     yield call(AccountApi.unregister);
+    yield call(AsyncStorage.removeItem, 'auth_state');
     yield call(Database.clearAll);
     SignalStore.reset();
     ApiClient.clearCredentials();

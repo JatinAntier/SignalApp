@@ -175,6 +175,9 @@ const encrypt = async (recipientId, deviceId, plaintext) => {
 
 /**
  * Decrypts an incoming envelope from a specific sender device.
+ * Integrates the DH ratchet: when the sender's ratchet key changes
+ * (indicating a direction change), performs a full DH ratchet step
+ * for post-compromise security.
  * @param {string} senderId - UUID of the sender
  * @param {number} deviceId - Device identifier of the sender
  * @param {Object} envelope - Encrypted envelope {type, body}
@@ -190,6 +193,37 @@ const decrypt = async (senderId, deviceId, envelope) => {
 
   if (!state) {
     throw new Error(`No session for address: ${address}`);
+  }
+
+  // Check if we need a DH ratchet step.
+  // If the sender's DH public key has changed (or we don't have a receiving chain yet),
+  // it means the message direction has changed and we need fresh key material.
+  const senderDHPublicKey = envelope.senderRatchetKey
+    ? Buffer.from(envelope.senderRatchetKey, 'base64')
+    : null;
+
+  if (senderDHPublicKey && state.receivingDHPublicKey &&
+    !senderDHPublicKey.equals(state.receivingDHPublicKey)) {
+    console.log('[SessionManager] DH ratchet key changed — performing DH ratchet step');
+
+    // Step 1: DH with our current private key and their new public key → new receiving chain
+    const dhOutput1 = performDH(state.sendingDHKeyPair.privateKey, senderDHPublicKey);
+    const recvMaterial = hkdfSha256(dhOutput1, state.rootKey, CRYPTO.RATCHET_INFO, CRYPTO.ROOT_KEY_MATERIAL_BYTES);
+    const intermediateRootKey = recvMaterial.subarray(0, 32);
+    state.receivingChainKey = recvMaterial.subarray(32, 64);
+
+    // Step 2: Generate fresh DH key pair for our next send
+    const newDHKeyPair = generateX25519KeyPair();
+    const dhOutput2 = performDH(newDHKeyPair.privateKey, senderDHPublicKey);
+    const sendMaterial = hkdfSha256(dhOutput2, intermediateRootKey, CRYPTO.RATCHET_INFO, CRYPTO.ROOT_KEY_MATERIAL_BYTES);
+
+    state.rootKey = sendMaterial.subarray(0, 32);
+    state.sendingChainKey = sendMaterial.subarray(32, 64);
+    state.sendingDHKeyPair = newDHKeyPair;
+    state.receivingDHPublicKey = senderDHPublicKey;
+    state.previousCounter = state.sendCounter;
+    state.sendCounter = 0;
+    state.receiveCounter = 0;
   }
 
   const bodyBuffer = Buffer.from(envelope.body, 'base64');
@@ -238,34 +272,124 @@ const decrypt = async (senderId, deviceId, envelope) => {
 
 /**
  * Handles the receiver side of a PreKeyWhisperMessage (X3DH initiation).
- * @param {string} senderId - UUID of the sender
+ * This is Bob's side: when Alice sends her FIRST message, the envelope contains
+ * Alice's identity key, ephemeral key, and which of Bob's prekeys she used.
+ * Bob performs the reverse DH exchanges to derive the same shared secret.
+ *
+ * @param {string} senderId - UUID of the sender (Alice)
  * @param {number} deviceId - Sender's device ID
- * @param {Object} envelope - PreKey envelope
- * @returns {Promise<Object>} New session state
+ * @param {Object} envelope - PreKey envelope containing header + ciphertext
+ * @returns {Promise<Object>} New session state with shared keys
  */
 const handlePreKeyMessage = async (senderId, deviceId, envelope) => {
   const identityKeyPair = SignalStore.getIdentityKeyPair();
   const address = `${senderId}.${deviceId}`;
 
-  const state = {
-    rootKey: Buffer.alloc(32),
-    sendingChainKey: Buffer.alloc(32),
-    receivingChainKey: null,
+  // Parse the PreKey header from the envelope.
+  // In a real Signal implementation, this would be parsed from protobuf.
+  // Here we expect the envelope body to contain a JSON header prepended to the ciphertext.
+  let preKeyHeader;
+  try {
+    const bodyBuffer = Buffer.from(envelope.body, 'base64');
+    // The PreKey message format: [4-byte header length][JSON header][ciphertext+mac]
+    const headerLength = bodyBuffer.readUInt32BE(0);
+    const headerJson = bodyBuffer.subarray(4, 4 + headerLength).toString('utf8');
+    preKeyHeader = JSON.parse(headerJson);
+  } catch (parseError) {
+    console.warn('[SessionManager] Could not parse PreKey header, using envelope metadata');
+    // Fallback: use data from the envelope itself if header parsing fails
+    preKeyHeader = {
+      senderIdentityKey: envelope.senderIdentityKey,
+      senderEphemeralKey: envelope.senderEphemeralKey,
+      signedPreKeyId: envelope.signedPreKeyId,
+      preKeyId: envelope.preKeyId,
+      registrationId: envelope.registrationId,
+    };
+  }
+
+  console.log('[SessionManager] Handling PreKeyMessage from:', senderId);
+  console.log('[SessionManager] PreKey header:', JSON.stringify({
+    signedPreKeyId: preKeyHeader.signedPreKeyId,
+    preKeyId: preKeyHeader.preKeyId,
+  }));
+
+  // Load Bob's private keys that Alice used
+  const senderIdentityKey = Buffer.from(preKeyHeader.senderIdentityKey, 'base64');
+  const senderEphemeralKey = Buffer.from(preKeyHeader.senderEphemeralKey, 'base64');
+
+  // Load Bob's signed prekey private key
+  const signedPreKey = await SignalStore.loadSignedPreKey(preKeyHeader.signedPreKeyId);
+  const signedPreKeyPrivate = Buffer.from(signedPreKey.privKey, 'base64');
+  const signedPreKeyPublic = Buffer.from(signedPreKey.pubKey, 'base64');
+
+  // Perform the REVERSE DH exchanges (Bob's perspective):
+  // Alice did:                              Bob does (mirror):
+  // DH1 = X25519(AliceIdentPriv, BobSPKPub) → DH1 = X25519(BobSPKPriv, AliceIdentPub)
+  // DH2 = X25519(AliceEphPriv, BobIdentPub) → DH2 = X25519(BobIdentPriv, AliceEphPub)
+  // DH3 = X25519(AliceEphPriv, BobSPKPub)   → DH3 = X25519(BobSPKPriv, AliceEphPub)
+  const dh1 = performDH(signedPreKeyPrivate, senderIdentityKey);
+  const dh2 = performDH(identityKeyPair.privateKey, senderEphemeralKey);
+  const dh3 = performDH(signedPreKeyPrivate, senderEphemeralKey);
+
+  let masterInput = Buffer.concat([dh1, dh2, dh3]);
+
+  // DH4 (optional): If Alice used a one-time prekey
+  let usedPreKeyId = null;
+  if (preKeyHeader.preKeyId != null) {
+    try {
+      const oneTimePreKey = await SignalStore.loadPreKey(preKeyHeader.preKeyId);
+      const oneTimePreKeyPrivate = Buffer.from(oneTimePreKey.privKey, 'base64');
+      // DH4 = X25519(BobOTPKPriv, AliceEphPub)
+      const dh4 = performDH(oneTimePreKeyPrivate, senderEphemeralKey);
+      masterInput = Buffer.concat([masterInput, dh4]);
+      usedPreKeyId = preKeyHeader.preKeyId;
+
+      // One-time prekeys are SINGLE USE — delete after consumption
+      await SignalStore.removePreKey(preKeyHeader.preKeyId);
+      console.log('[SessionManager] Consumed and deleted one-time PreKey #', preKeyHeader.preKeyId);
+    } catch (preKeyError) {
+      console.warn('[SessionManager] One-time PreKey not found (may already be consumed):', preKeyError.message);
+    }
+  }
+
+  // Derive the same master secret Alice computed
+  const masterSecret = hkdfSha256(
+    masterInput,
+    null,
+    CRYPTO.X3DH_INFO,
+    CRYPTO.ROOT_KEY_MATERIAL_BYTES
+  );
+
+  const rootKey = masterSecret.subarray(0, 32);
+  const chainKey = masterSecret.subarray(32, 64);
+
+  // Build session state (Bob's perspective — receiving chain is active)
+  const sessionState = {
+    rootKey,
+    sendingChainKey: null,
+    receivingChainKey: chainKey,
     sendingDHKeyPair: generateX25519KeyPair(),
-    receivingDHPublicKey: null,
+    receivingDHPublicKey: senderEphemeralKey,
     previousCounter: 0,
     sendCounter: 0,
     receiveCounter: 0,
     skippedKeys: new Map(),
-    remoteIdentityKey: Buffer.alloc(32),
+    remoteIdentityKey: senderIdentityKey,
     localIdentityKey: identityKeyPair.publicKey,
-    remoteRegistrationId: 0,
-    preKeyId: null,
-    signedPreKeyId: null,
+    remoteRegistrationId: preKeyHeader.registrationId || 0,
+    preKeyId: usedPreKeyId,
+    signedPreKeyId: preKeyHeader.signedPreKeyId,
   };
 
-  sessionStates.set(address, state);
-  return state;
+  sessionStates.set(address, sessionState);
+
+  // Persist session and sender's identity
+  const serialized = serializeSessionState(sessionState);
+  await SignalStore.storeSession(address, serialized);
+  await SignalStore.saveIdentity(senderId, senderIdentityKey.toString('base64'));
+
+  console.log('[SessionManager] ✅ X3DH session established with', senderId, '(receiver side)');
+  return sessionState;
 };
 
 /**

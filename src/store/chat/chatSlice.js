@@ -37,6 +37,7 @@ const chatSlice = createSlice({
      * @param {{payload: Object}} action - Message object with conversationId
      */
     upsertMessage: (state, action) => {
+      console.log(state,'upsertMessage', action.payload);
       const msg = action.payload;
       const convId = msg.conversationId;
       if (!state.messages[convId]) {

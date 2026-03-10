@@ -40,6 +40,7 @@ const fetchBundle = async (uuid, deviceId) => {
  */
 const fetchAllBundles = async (uuid) => {
   const url = buildUrl(API.KEYS_FETCH_ALL, { uuid });
+  console.log("url>>>>>>>>>",url)
   return ApiClient.get(url);
 };
 

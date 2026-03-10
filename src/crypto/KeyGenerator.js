@@ -10,6 +10,8 @@
 import 'react-native-get-random-values';
 
 import QuickCrypto from 'react-native-quick-crypto';
+import nacl from 'tweetnacl';
+import { Buffer } from 'buffer';
 
 import { CRYPTO } from '../constants/crypto';
 
@@ -21,13 +23,20 @@ const { randomBytes, createHmac } = QuickCrypto;
  * @returns {{publicKey: Buffer, privateKey: Buffer}} Ed25519 key pair
  */
 const generateIdentityKeyPair = () => {
-  const { publicKey, privateKey } = QuickCrypto.generateKeyPairSync('ed25519');
-  const pubBuffer = Buffer.from(publicKey.export({ type: 'spki', format: 'der' }));
-  const privBuffer = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'der' }));
-  return {
-    publicKey: pubBuffer,
-    privateKey: privBuffer,
-  };
+  try {
+    console.log('[KeyGenerator] Generating ed25519 identity key pair via tweetnacl...');
+    const keyPair = nacl.sign.keyPair();
+    // nacl.sign.keyPair() returns { publicKey: Uint8Array(32), secretKey: Uint8Array(64) }
+    const publicKey = Buffer.from(keyPair.publicKey);
+    const privateKey = Buffer.from(keyPair.secretKey);
+    console.log('[KeyGenerator] ✅ ed25519 publicKey:', publicKey.toString('base64'));
+    console.log('[KeyGenerator] ✅ ed25519 privateKey:', privateKey.toString('base64'));
+    console.log('[KeyGenerator] ✅ ed25519 publicKey length:', publicKey.length, 'privateKey length:', privateKey.length);
+    return { publicKey, privateKey };
+  } catch (error) {
+    console.log('[KeyGenerator ERROR] generateIdentityKeyPair failed:', error.message);
+    throw error;
+  }
 };
 
 /**
@@ -36,13 +45,18 @@ const generateIdentityKeyPair = () => {
  * @returns {{publicKey: Buffer, privateKey: Buffer}} X25519 key pair
  */
 const generateX25519KeyPair = () => {
-  const { publicKey, privateKey } = QuickCrypto.generateKeyPairSync('x25519');
-  const pubBuffer = Buffer.from(publicKey.export({ type: 'spki', format: 'der' }));
-  const privBuffer = Buffer.from(privateKey.export({ type: 'pkcs8', format: 'der' }));
-  return {
-    publicKey: pubBuffer,
-    privateKey: privBuffer,
-  };
+  try {
+    console.log('[KeyGenerator] Generating x25519 key pair via tweetnacl...');
+    const keyPair = nacl.box.keyPair();
+    // nacl.box.keyPair() returns { publicKey: Uint8Array(32), secretKey: Uint8Array(32) }
+    const publicKey = Buffer.from(keyPair.publicKey);
+    const privateKey = Buffer.from(keyPair.secretKey);
+    console.log('[KeyGenerator] ✅ x25519 publicKey length:', publicKey.length, 'privateKey length:', privateKey.length);
+    return { publicKey, privateKey };
+  } catch (error) {
+    console.log('[KeyGenerator ERROR] generateX25519KeyPair failed:', error.message);
+    throw error;
+  }
 };
 
 /**
@@ -54,12 +68,13 @@ const generateX25519KeyPair = () => {
  */
 const generateSignedPreKey = (identityPrivateKey, keyId) => {
   const keyPair = generateX25519KeyPair();
-  const privateKeyObj = QuickCrypto.createPrivateKey({
-    key: identityPrivateKey,
-    format: 'der',
-    type: 'pkcs8',
-  });
-  const signature = QuickCrypto.sign(null, keyPair.publicKey, privateKeyObj);
+  // Sign the public prekey with ed25519 identity key using tweetnacl
+  // identityPrivateKey is the 64-byte ed25519 secretKey from nacl.sign.keyPair()
+  const signature = nacl.sign.detached(
+    keyPair.publicKey,
+    identityPrivateKey
+  );
+  console.log('[KeyGenerator] ✅ Signed PreKey #' + keyId + ', signature length:', signature.length);
   return {
     id: keyId,
     publicKey: keyPair.publicKey,

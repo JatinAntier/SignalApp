@@ -9,6 +9,7 @@
 import axios from 'axios';
 
 import { API, HTTP_CONFIG } from '../constants/api';
+// import { installMockInterceptor } from './MockInterceptor';
 
 /** @type {Function|null} Logout dispatch callback set during initialization */
 let logoutCallback = null;
@@ -54,8 +55,13 @@ const client = axios.create({
   },
 });
 
+// Install mock interceptor BEFORE auth interceptors
+// When MOCK_MODE is true, API calls return static data (no real backend needed)
+// installMockInterceptor(client);
+
 client.interceptors.request.use(
   (config) => {
+    console.log(`[ApiClient] Request: ${config.method?.toUpperCase()} ${config.baseURL}${config.url}`, config.data || '');
     if (authUuid && authPassword) {
       const encoded = Buffer.from(`${authUuid}:${authPassword}`).toString('base64');
       config.headers.Authorization = `${HTTP_CONFIG.AUTH_SCHEME} ${encoded}`;
@@ -69,6 +75,15 @@ client.interceptors.response.use(
   (response) => response,
   async (error) => {
     const config = error.config;
+    // console.error(`[ApiClient] Error:`, error.message);
+    // if (error.response) {
+    //   console.error(`[ApiClient] Status: ${error.response.status}`);
+    //   console.error(`[ApiClient] Data:`, error.response.data);
+    // } else if (error.request) {
+    //   console.error(`[ApiClient] No response received. Request info:`, error.request);
+    // } else {
+    //   console.error(`[ApiClient] Request Setup Error:`, error.message);
+    // }
 
     if (!config) {
       return Promise.reject(error);

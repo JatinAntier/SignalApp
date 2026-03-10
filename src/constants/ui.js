@@ -264,6 +264,83 @@ export const getThemeColors = (theme) => {
   return theme === 'light' ? COLORS.light : COLORS.dark;
 };
 
+/**
+ * Compatibility aliases for components that use uppercase or
+ * legacy naming conventions (e.g. UI.HEADER_HEIGHT, SPACING.XL).
+ */
+
+/** @type {Object} Legacy UI sizing constants */
+export const UI = {
+  HEADER_HEIGHT: SIZING.headerHeight,
+  TAB_BAR_HEIGHT: SIZING.tabBarHeight,
+  INPUT_HEIGHT: SIZING.inputHeight,
+  BUTTON_HEIGHT: SIZING.buttonHeight,
+  FAB_SIZE: SIZING.fabSize,
+  BADGE_SIZE: SIZING.badgeSize,
+  MAX_BUBBLE_WIDTH: SIZING.maxBubbleWidth,
+  MIN_BUBBLE_WIDTH: SIZING.minBubbleWidth,
+  QR_CODE_SIZE: SIZING.qrCodeSize,
+  OTP_BOX_SIZE: SIZING.otpBoxSize,
+  OTP_BOX_COUNT: SIZING.otpBoxCount,
+};
+
+/** @type {Object} Theme color shortcuts and theme-specific palettes */
+export const THEME = {
+  PRIMARY: COLORS.dark.primary,
+  PRIMARY_LIGHT: COLORS.dark.primaryLight,
+  PRIMARY_DARK: COLORS.dark.primaryDark,
+  DANGER: COLORS.dark.error,
+  SUCCESS: COLORS.dark.success,
+  WARNING: COLORS.dark.warning,
+  DARK: {
+    bgPrimary: COLORS.dark.background,
+    bgSecondary: COLORS.dark.surface,
+    textPrimary: COLORS.dark.text,
+    textSecondary: COLORS.dark.textSecondary,
+    border: COLORS.dark.border,
+    header: COLORS.dark.headerBackground,
+  },
+  LIGHT: {
+    bgPrimary: COLORS.light.background,
+    bgSecondary: COLORS.light.surface,
+    textPrimary: COLORS.light.text,
+    textSecondary: COLORS.light.textSecondary,
+    border: COLORS.light.border,
+    header: COLORS.light.headerBackground,
+  },
+};
+
+// Re-export SPACING with uppercase keys for compatibility
+Object.assign(SPACING, {
+  XXS: SPACING.xxs,
+  XS: SPACING.xs,
+  S: SPACING.sm,
+  M: SPACING.md,
+  L: SPACING.lg,
+  XL: SPACING.xl,
+  XXL: SPACING.xxl,
+  XXXL: SPACING.xxxl,
+});
+
+// Re-export SIZING with uppercase/FONT keys for compatibility
+Object.assign(SIZING, {
+  FONT_XS: FONT_SIZES.xs,
+  FONT_S: FONT_SIZES.sm,
+  FONT_M: FONT_SIZES.md,
+  FONT_L: FONT_SIZES.lg,
+  FONT_XL: FONT_SIZES.xl,
+  FONT_XXL: FONT_SIZES.xxl,
+  AVATAR_SM: SIZING.avatarSm,
+  AVATAR_MD: SIZING.avatarMd,
+  AVATAR_LG: SIZING.avatarLg,
+  AVATAR_XL: SIZING.avatarXl,
+  AVATAR_XXL: SIZING.avatarXxl,
+  ICON_SM: SIZING.iconSm,
+  ICON_MD: SIZING.iconMd,
+  ICON_LG: SIZING.iconLg,
+  ICON_XL: SIZING.iconXl,
+});
+
 export default {
   COLORS,
   FONTS,
@@ -275,5 +352,7 @@ export default {
   ANIMATION,
   SHADOWS,
   Z_INDEX,
+  UI,
+  THEME,
   getThemeColors,
 };

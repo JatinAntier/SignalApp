@@ -96,6 +96,7 @@ const authSlice = createSlice({
 const requestOtp = createAction('auth/requestOtp');
 const verifyOtp = createAction('auth/verifyOtp');
 const generateAndUploadKeys = createAction('auth/generateAndUploadKeys');
+const logout = createAction('auth/logout');
 const completeRegistration = createAction('auth/completeRegistration');
 
 export const {
@@ -110,6 +111,7 @@ export const {
 export {
   completeRegistration,
   generateAndUploadKeys,
+  logout,
   requestOtp,
   verifyOtp,
 };

@@ -36,7 +36,16 @@ import { getActiveConversationId } from './chatSelectors';
 function* watchSendMessage(action) {
   const { toUserId, body, attachments } = action.payload;
   const ownUuid = yield select(getUuid);
-  const conversationId = yield select(getActiveConversationId) || toUserId;
+  const activeConvId = yield select(getActiveConversationId);
+  const conversationId = activeConvId || toUserId;
+
+  console.log('[Saga] watchSendMessage starting:', {
+    toUserId,
+    body,
+    ownUuid,
+    activeConvId,
+    conversationId
+  });
 
   const messageId = KeyGenerator.generateUuid();
   const timestamp = Date.now();
@@ -56,16 +65,24 @@ function* watchSendMessage(action) {
   yield call(MessageRepo.insert, pendingMsg);
 
   try {
-    const envelopes = yield call(
+    let envelopes = yield call(
       SessionManager.encryptForAllDevices,
       toUserId,
       body
     );
 
+    // If no session exists with this contact, we need to fetch their
+    // public key bundle from the server and establish an X3DH session first.
+    // Without this block, the FIRST message to any new contact would always fail
+    // because encryptForAllDevices returns [] when there's no session.
     if (envelopes.length === 0) {
+      console.log('[Saga] No existing session with', toUserId, '— fetching key bundle...');
       const bundles = yield call(KeysApi.fetchAllBundles, toUserId);
-      if (bundles && bundles.devices) {
+      console.log('[Saga] Received key bundles:', JSON.stringify(bundles));
+
+      if (bundles && bundles.devices && bundles.devices.length > 0) {
         for (const device of bundles.devices) {
+          console.log('[Saga]  Building X3DH session for device:', device.deviceId);
           yield call(
             SessionManager.buildSession,
             toUserId,
@@ -80,31 +97,39 @@ function* watchSendMessage(action) {
               },
               preKey: device.preKey
                 ? {
-                    id: device.preKey.id,
-                    publicKey: Buffer.from(device.preKey.pubKey, 'base64'),
-                  }
+                  id: device.preKey.id,
+                  publicKey: Buffer.from(device.preKey.pubKey, 'base64'),
+                }
                 : null,
             }
           );
+          console.log('[Saga]  Session CREATED successfully with', toUserId, 'device:', device.deviceId);
         }
+        console.log('[Saga]  All sessions established! Total devices:', bundles.devices.length);
+      } else {
+        throw new Error('No key bundles available for recipient. They may not be registered.');
       }
-      const retryEnvelopes = yield call(
+
+      // Now that session is built, retry encryption
+      envelopes = yield call(
         SessionManager.encryptForAllDevices,
         toUserId,
         body
       );
-      yield call(MessagesApi.send, toUserId, {
-        messages: retryEnvelopes,
-        timestamp,
-        online: false,
-      });
-    } else {
-      yield call(MessagesApi.send, toUserId, {
-        messages: envelopes,
-        timestamp,
-        online: false,
-      });
+      console.log('[Saga] Retry encryption produced', envelopes.length, 'envelopes');
+
+      if (envelopes.length === 0) {
+        throw new Error('Failed to encrypt message even after session establishment.');
+      }
     }
+
+    // Send the encrypted envelopes to the server
+    const response = yield call(MessagesApi.send, toUserId, {
+      messages: envelopes,
+      timestamp,
+      online: false,
+    });
+    console.log('[Saga] Message sent successfully:', response);
 
     yield put(updateMessageStatus({ id: messageId, status: 'sent', conversationId }));
     yield call(MessageRepo.updateStatus, messageId, 'sent');
@@ -116,7 +141,27 @@ function* watchSendMessage(action) {
         type: 'private',
       })
     );
+    console.log("Done>>>>>>>>>>>>>>>>>");
+
   } catch (error) {
+    if (error.response) {
+      console.log("error.response.data>>>>", error.response.data);
+      console.log("error.response.status>>>>", error.response.status);
+      console.log("error.response.headers>>>>", error.response.headers);
+    } else if (error.request) {
+      console.log("error.request>>>>", "No response received from server. This usually means a DNS or connection issue.");
+    } else {
+      console.log("error.message>>>>", error.message);
+    }
+
+    if (error.toJSON) {
+      console.log("Full Axios Error JSON:", JSON.stringify(error.toJSON(), null, 2));
+    } else {
+      console.log("Error Symbol/String:", error.toString());
+    }
+
+    console.log("Attempted URL:", error.config?.url);
+    console.log("Attempted Method:", error.config?.method);
     yield put(updateMessageStatus({ id: messageId, status: 'failed', conversationId }));
     yield call(MessageRepo.updateStatus, messageId, 'failed');
     yield put(setChatError(error.message));

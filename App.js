@@ -21,6 +21,7 @@ import { ProfileScreen } from './src/screens/ProfileScreen';
 import { GroupCreateScreen } from './src/screens/GroupCreateScreen';
 import { GroupDetailScreen } from './src/screens/GroupDetailScreen';
 import { SafetyNumberScreen } from './src/screens/SafetyNumberScreen';
+import { NewChatScreen } from './src/screens/NewChatScreen';
 
 const Stack = createStackNavigator();
 
@@ -34,10 +35,14 @@ const App = () => {
   useEffect(() => {
     const initDb = async () => {
       try {
-        await Database.open();
+        console.log('[App] Starting database initialization...');
+        await Database.openDatabase();
+        console.log('[App] Database initialized successfully');
         setIsDbReady(true);
       } catch (error) {
-        console.error('Failed to initialize database', error);
+        console.error('[App] Failed to initialize database', error);
+        // Still allow app to proceed even if DB fails
+        setIsDbReady(true);
       }
     };
     initDb();
@@ -62,6 +67,7 @@ const App = () => {
             <Stack.Screen name="GroupCreate" component={GroupCreateScreen} />
             <Stack.Screen name="GroupDetail" component={GroupDetailScreen} />
             <Stack.Screen name="SafetyNumber" component={SafetyNumberScreen} />
+            <Stack.Screen name="NewChat" component={NewChatScreen} />
           </Stack.Navigator>
         </NavigationContainer>
       </SafeAreaProvider>

@@ -3,8 +3,14 @@
  * Registers the root App component.
  */
 
-import { AppRegistry } from 'react-native';
-import App from './App';
-import { name as appName } from './app.json';
+// 1. Initialise polyfills before anything else
+import 'react-native-get-random-values';
+const { Buffer } = require('buffer');
+global.Buffer = Buffer;
+
+// 2. Import React Native and App
+const { AppRegistry } = require('react-native');
+const App = require('./App').default;
+const { name: appName } = require('./app.json');
 
 AppRegistry.registerComponent(appName, () => App);

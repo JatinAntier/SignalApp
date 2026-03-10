@@ -143,6 +143,9 @@ export const CRYPTO = {
 
   /** @type {number} Avatar key derivation output length */
   AVATAR_KEY_BYTES: 32,
+
+  /** @type {number} Maximum message length in bytes */
+  MESSAGE_MAX_BYTES: 2000,
 };
 
 export default CRYPTO;

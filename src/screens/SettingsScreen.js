@@ -19,6 +19,7 @@ import SettingItem from '../components/SettingItem';
 import Button from '../components/Button';
 import Avatar from '../components/Avatar';
 import { getOwnProfile } from '../store/profile/profileSelectors';
+import { logout } from '../store/auth/authSlice';
 
 /**
  * Settings screen with list of preference rows.
@@ -32,8 +33,13 @@ export const SettingsScreen = ({ navigation }) => {
   const ownProfile = useSelector(getOwnProfile);
   const dispatch = useDispatch();
 
-  const handleLogout = () => {
+  const handleDeleteAccount = () => {
     dispatch({ type: 'transfer/UNREGISTER' });
+    navigation.replace('Login');
+  };
+
+  const handleLogoutPress = () => {
+    dispatch(logout());
     navigation.replace('Login');
   };
 
@@ -89,14 +95,19 @@ export const SettingsScreen = ({ navigation }) => {
         <View style={styles.section}>
           <Text style={[styles.sectionTitle, { color: THEME.PRIMARY }]}>Account</Text>
           <SettingItem
-            icon="cellphone-iphone"
+            icon="cellphone"
             title="Change Phone Number"
             onPress={() => console.log('Change phone number')}
           />
           <SettingItem
+            icon="logout"
+            title="Logout"
+            onPress={handleLogoutPress}
+          />
+          <SettingItem
             icon="delete-outline"
             title="Delete Account"
-            onPress={handleLogout}
+            onPress={handleDeleteAccount}
           />
         </View>
         <View style={styles.footer}>

@@ -11,6 +11,7 @@ import { StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import Icon from 'react-native-vector-icons/MaterialCommunityIcons';
 
 import { SPACING, SIZING, THEME } from '../constants/ui';
+import { CRYPTO } from '../constants/crypto';
 import useTheme from '../hooks/useTheme';
 
 /**

@@ -5,6 +5,8 @@
  * @module store/chat/chatSelectors
  */
 
+import { createSelector } from '@reduxjs/toolkit';
+
 /**
  * Selects all conversations as an object map.
  * @param {Object} state - Redux state
@@ -17,26 +19,36 @@ const getConversations = (state) => state.chat.conversations;
  * @param {Object} state - Redux state
  * @returns {Array<Object>} Sorted conversation array
  */
-const getConversationList = (state) => {
-  const convMap = state.chat.conversations;
-  return Object.values(convMap).sort((a, b) => {
-    const aTime = a.lastMessageTimestamp || 0;
-    const bTime = b.lastMessageTimestamp || 0;
-    return bTime - aTime;
-  });
-};
+const getConversationList = createSelector(
+  [getConversations],
+  (convMap) => {
+    return Object.values(convMap).sort((a, b) => {
+      const aTime = a.lastMessageTimestamp || 0;
+      const bTime = b.lastMessageTimestamp || 0;
+      return bTime - aTime;
+    });
+  }
+);
 
+/**
+ * Selects all messages map.
+ */
+const getAllMessages = (state) => state.chat.messages;
 /**
  * Selects messages for a specific conversation.
  * @param {Object} state - Redux state
  * @param {string} conversationId - Conversation ID
  * @returns {Array<Object>} Messages sorted by timestamp ascending
  */
-const getMessages = (state, conversationId) => {
-  const msgs = state.chat.messages[conversationId] || [];
-  return [...msgs].sort((a, b) => a.timestamp - b.timestamp);
-};
+const getMessages = createSelector(
+  [getAllMessages, (state, conversationId) => conversationId],
+  (allMessages, conversationId) => {
+    const msgs = allMessages[conversationId] || [];
+    return [...msgs].sort((a, b) => a.timestamp - b.timestamp);
+  }
+);
 
+console.log("getAllMessages", getMessages);
 /**
  * Selects the active conversation ID.
  * @param {Object} state - Redux state

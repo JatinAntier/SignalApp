@@ -30,6 +30,7 @@ export const LoginScreen = ({ navigation }) => {
   const handleNext = async () => {
     if (phoneNumber.trim()) {
       requestOtp(phoneNumber.trim());
+      console.log("Requesting for otp----")
       navigation.navigate('Verify', { phone: phoneNumber.trim() });
     }
   };

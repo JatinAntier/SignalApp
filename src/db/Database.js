@@ -29,7 +29,13 @@ let dbInstance = null;
  */
 const generateDbKey = () => {
   const randomValues = new Uint8Array(CRYPTO.IDENTITY_KEY_BYTES);
-  crypto.getRandomValues(randomValues);
+  if (global.crypto && global.crypto.getRandomValues) {
+    global.crypto.getRandomValues(randomValues);
+  } else {
+    // Fallback if global.crypto isn't available yet
+    const bytes = require('react-native-quick-crypto').randomBytes(CRYPTO.IDENTITY_KEY_BYTES);
+    return bytes.toString('hex');
+  }
   return Array.from(randomValues)
     .map((byte) => byte.toString(16).padStart(2, '0'))
     .join('');
